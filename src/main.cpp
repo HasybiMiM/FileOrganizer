@@ -1,5 +1,7 @@
 #include <iostream>
 #include <limits>
+#include <string>
+#include "Scanner.hpp"
 
 using namespace std;
 
@@ -26,7 +28,19 @@ int main() {
             continue;
         }
         switch (choice) {
-            case 1: cout << "[TODO] Organisasi Folder\n"; break;
+            case 1: {
+                cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                cout << "Path folder : ";
+                string path;
+                getline(cin, path);
+                if (!Scanner::isValidFolder(path)) {
+                    cout << "Path tidak valid.\n"; break;
+                }
+                for (const auto& f : Scanner::scan(path)) { 
+                    cout << f.name << " [" << f.extension << "] " << f.size << " bytes\n";
+                }
+                break;
+            }
             case 2: cout << "[TODO] Preview\n"; break;
             case 3: cout << "[TODO] Undo\n"; break;
             case 4: cout << "[TODO] Pengaturan aturan\n"; break;
