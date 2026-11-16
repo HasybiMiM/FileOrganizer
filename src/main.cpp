@@ -3,6 +3,7 @@
 #include <string>
 #include "Scanner.hpp"
 #include "Classifier.hpp"
+#include "Mover.hpp"
 
 using namespace std;
 
@@ -39,8 +40,14 @@ int main() {
                 if (!Scanner::isValidFolder(path)) {
                     cout << "Path tidak valid.\n"; break;
                 }
-                for (const auto& f : Scanner::scan(path))
-                    std::cout << f.name << " -> " << classifier.classifyByExtension(f) << "\n";
+                int moved = 0, skipped = 0, failed = 0;
+                for (const auto& f :Scanner::scan(path)) {
+                    auto r = Mover::moveToCategory(f, path, classifier.classifyByExtension(f), ConflictPolicy::Rename);
+                    if (r.status == MoveStatus::Moved) moved++;
+                    else if (r.status == MoveStatus::Skipped) skipped++;
+                    else {++failed; cout << f.name << ": " << r.message << "\n";};
+                }
+                cout << "Dipindah: " << moved << ", Dilewati: " << skipped << ", Gagal: " << failed << "\n";
                 }
                 break;
             case 2: cout << "[TODO] Preview\n"; break;
