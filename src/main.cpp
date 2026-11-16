@@ -2,6 +2,7 @@
 #include <limits>
 #include <string>
 #include "Scanner.hpp"
+#include "Classifier.hpp"
 
 using namespace std;
 
@@ -17,6 +18,8 @@ void showMenu() {
 }
 
 int main() {
+    Classifier classifier;
+
     int choice = 1;
     while (choice !=0 ) {
         showMenu();
@@ -36,11 +39,10 @@ int main() {
                 if (!Scanner::isValidFolder(path)) {
                     cout << "Path tidak valid.\n"; break;
                 }
-                for (const auto& f : Scanner::scan(path)) { 
-                    cout << f.name << " [" << f.extension << "] " << f.size << " bytes\n";
+                for (const auto& f : Scanner::scan(path))
+                    std::cout << f.name << " -> " << classifier.classifyByExtension(f) << "\n";
                 }
                 break;
-            }
             case 2: cout << "[TODO] Preview\n"; break;
             case 3: cout << "[TODO] Undo\n"; break;
             case 4: cout << "[TODO] Pengaturan aturan\n"; break;
