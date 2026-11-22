@@ -5,12 +5,20 @@
 
 using namespace std;
 
+enum class OrganizeMode { Extension, Date, Size };
+
 class Classifier {
 public:
 
     Classifier();
 
-    string classifyByExtension(const FileInfo& fileInfo) const;
+    string classify(const FileInfo& file, OrganizeMode mode) const;
+
+    string classifyByExtension(const FileInfo& file) const;
+
+    static string classifyByDate(const FileInfo& file);
+    
+    static string classifyBySize(const FileInfo& file);
 
     void setRule(const string& extension, const string& folder);
 

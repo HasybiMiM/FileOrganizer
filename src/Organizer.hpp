@@ -1,0 +1,26 @@
+#pragma once
+#include <filesystem>
+#include <string>
+#include <vector>
+#include "Classifier.hpp"
+#include "Logger.hpp"
+#include "Mover.hpp"
+#include "Scanner.hpp"
+
+using namespace std;
+
+struct PlannedMove {
+    FileInfo file;
+    string category;
+};
+
+struct OrganizeSummary {
+    int moved = 0;
+    int skipped = 0;
+    int failed = 0;
+    vector<string> errors;
+};
+
+vector<PlannedMove> buildPlan(const filesystem::path& base, bool recursive, const Classifier& classifier, OrganizeMode mode);
+
+OrganizeSummary executePlan(const vector<PlannedMove>& plan, const filesystem::path& base, ConflictPolicy policy, const Logger& logger);
