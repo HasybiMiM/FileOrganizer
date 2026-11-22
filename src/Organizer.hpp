@@ -21,6 +21,6 @@ struct OrganizeSummary {
     vector<string> errors;
 };
 
-vector<PlannedMove> buildPlan(const filesystem::path& base, bool recursive, const Classifier& classifier);
+vector<PlannedMove> buildPlan(const filesystem::path& base, bool recursive, const Classifier& classifier, OrganizeMode mode);
 
 OrganizeSummary executePlan(const vector<PlannedMove>& plan, const filesystem::path& base, ConflictPolicy policy, const Logger& logger);

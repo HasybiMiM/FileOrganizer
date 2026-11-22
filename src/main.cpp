@@ -12,12 +12,13 @@
 #include "Scanner.hpp"
 #include "Undo.hpp"
 
-namespace fs = std::filesystem;
+using namespace std;
+namespace fs = filesystem;
 
 namespace {
 
 void showMenu() {
-    std::cout << "\n=== FILE ORGANIZER ===\n"
+    cout << "\n=== FILE ORGANIZER ===\n"
               << "1. Organisasi folder\n"
               << "2. Preview (dry run)\n"
               << "3. Undo organisasi terakhir\n"
@@ -27,7 +28,7 @@ void showMenu() {
               << "Pilih menu: ";
 }
 
-std::string prettySession(const std::string& id) {
+string prettySession(const string& id) {
     if (id.size() < 15) return id;
     return id.substr(0, 4) + "-" + id.substr(4, 2) + "-" + id.substr(6, 2) + " " +
            id.substr(9, 2) + ":" + id.substr(11, 2) + ":" + id.substr(13, 2);
@@ -35,69 +36,89 @@ std::string prettySession(const std::string& id) {
 
 // Meminta path folder. Mengembalikan path absolut, atau path kosong bila tidak valid.
 fs::path askFolder() {
-    std::cout << "Path folder: ";
-    std::string input;
-    std::getline(std::cin, input);
+    cout << "Path folder: ";
+    string input;
+    getline(cin, input);
 
-    while (!input.empty() && std::isspace(static_cast<unsigned char>(input.back()))) input.pop_back();
-    while (!input.empty() && std::isspace(static_cast<unsigned char>(input.front()))) input.erase(0, 1);
+    while (!input.empty() && isspace(static_cast<unsigned char>(input.back()))) input.pop_back();
+    while (!input.empty() && isspace(static_cast<unsigned char>(input.front()))) input.erase(0, 1);
     if (input.size() >= 2 && input.front() == '"' && input.back() == '"') {
         input = input.substr(1, input.size() - 2);
     }
 
     if (!Scanner::isValidFolder(input)) {
-        std::cout << "Path tidak valid.\n";
+        cout << "Path tidak valid.\n";
         return {};
     }
     return fs::absolute(input);
 }
 
-bool confirm(const std::string& question) {
-    std::cout << question << " (y/n): ";
-    std::string answer;
-    std::getline(std::cin, answer);
+// Meminta mode organisasi. Mengembalikan false bila pilihan tidak dikenal.
+bool askMode(OrganizeMode& mode) {
+    cout << "Mode organisasi:\n"
+              << "  1. Ekstensi (Images, Documents, ...)\n"
+              << "  2. Tanggal modifikasi (2026-11, ...)\n"
+              << "  3. Ukuran (Kecil, Sedang, Besar)\n"
+              << "Pilih mode: ";
+    string input;
+    getline(cin, input);
+    const char c = input.empty() ? ' ' : input[0];
+    if (c == '1') mode = OrganizeMode::Extension;
+    else if (c == '2') mode = OrganizeMode::Date;
+    else if (c == '3') mode = OrganizeMode::Size;
+    else {
+        cout << "Mode tidak dikenal.\n";
+        return false;
+    }
+    return true;
+}
+
+bool confirm(const string& question) {
+    cout << question << " (y/n): ";
+    string answer;
+    getline(cin, answer);
     return !answer.empty() && (answer[0] == 'y' || answer[0] == 'Y');
 }
 
-void printPlan(const std::vector<PlannedMove>& plan, const fs::path& base) {
-    std::cout << "\nRencana pemindahan (" << plan.size() << " file):\n";
+void printPlan(const vector<PlannedMove>& plan, const fs::path& base) {
+    cout << "\nRencana pemindahan (" << plan.size() << " file):\n";
     for (const auto& p : plan) {
-        std::error_code ec;
+        error_code ec;
         const bool conflict = fs::exists(base / p.category / p.file.name, ec);
-        std::cout << "  " << p.file.name << "  ->  " << p.category << "/";
-        if (conflict) std::cout << "   (nama bentrok, akan diberi nomor)";
-        std::cout << "\n";
+        cout << "  " << p.file.name << "  ->  " << p.category << "/";
+        if (conflict) cout << "   (nama bentrok, akan diberi nomor)";
+        cout << "\n";
     }
 }
 
 void printSummary(const OrganizeSummary& s) {
-    std::cout << "\nSelesai.\n"
+    cout << "\nSelesai.\n"
               << "Dipindah : " << s.moved << "\n"
               << "Dilewati : " << s.skipped << "\n"
               << "Gagal    : " << s.failed << "\n";
-    for (const auto& e : s.errors) std::cout << "  ! " << e << "\n";
+    for (const auto& e : s.errors) cout << "  ! " << e << "\n";
 }
 
 void showLog(const Logger& logger) {
     const auto entries = logger.readAll();
     if (entries.empty()) {
-        std::cout << "Log kosong.\n";
+        cout << "Log kosong.\n";
         return;
     }
 
-    std::string current;
+    string current;
     int sessions = 0;
     for (const auto& e : entries) {
         if (e.sessionId != current) {
             current = e.sessionId;
             ++sessions;
-            std::cout << "\nSesi " << prettySession(current) << "\n";
+            cout << "\nSesi " << prettySession(current) << "\n";
         }
         const auto& d = e.record.destination;
-        std::cout << "  " << e.record.source.filename().string() << "  ->  "
+        cout << "  " << e.record.source.filename().string() << "  ->  "
                   << (d.parent_path().filename() / d.filename()).string() << "\n";
     }
-    std::cout << "\nTotal: " << entries.size() << " pemindahan dalam "
+    cout << "\nTotal: " << entries.size() << " pemindahan dalam "
               << sessions << " sesi\n";
 }
 
@@ -110,49 +131,53 @@ int main() {
     int choice = -1;
     while (choice != 0) {
         showMenu();
-        if (!(std::cin >> choice)) {
-            if (std::cin.eof()) break;
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            std::cout << "Input tidak valid.\n";
+        if (!(cin >> choice)) {
+            if (cin.eof()) break;
+            cin.clear();
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            cout << "Input tidak valid.\n";
             choice = -1;
             continue;
         }
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
 
         switch (choice) {
             case 1: {
                 const fs::path base = askFolder();
                 if (base.empty()) break;
-                const auto plan = buildPlan(base, false, classifier);
-                if (plan.empty()) { std::cout << "Tidak ada file untuk diorganisasi.\n"; break; }
+                OrganizeMode mode;
+                if (!askMode(mode)) break;
+                const auto plan = buildPlan(base, false, classifier, mode);
+                if (plan.empty()) { cout << "Tidak ada file untuk diorganisasi.\n"; break; }
                 printSummary(executePlan(plan, base, ConflictPolicy::Rename, logger));
                 break;
             }
             case 2: {
                 const fs::path base = askFolder();
                 if (base.empty()) break;
-                const auto plan = buildPlan(base, false, classifier);
-                if (plan.empty()) { std::cout << "Tidak ada file untuk diorganisasi.\n"; break; }
+                OrganizeMode mode;
+                if (!askMode(mode)) break;
+                const auto plan = buildPlan(base, false, classifier, mode);
+                if (plan.empty()) { cout << "Tidak ada file untuk diorganisasi.\n"; break; }
                 printPlan(plan, base);
                 if (confirm("\nLanjutkan organisasi?")) {
                     printSummary(executePlan(plan, base, ConflictPolicy::Rename, logger));
                 } else {
-                    std::cout << "Dibatalkan, tidak ada file yang dipindah.\n";
+                    cout << "Dibatalkan, tidak ada file yang dipindah.\n";
                 }
                 break;
             }
             case 3: {
                 const UndoSummary u = undoLastSession(logger);
-                if (!u.hadSession) { std::cout << "Tidak ada yang bisa di-undo.\n"; break; }
-                std::cout << "Dikembalikan: " << u.restored << ", gagal: " << u.failed << "\n";
-                for (const auto& m : u.errors) std::cout << "  ! " << m << "\n";
+                if (!u.hadSession) { cout << "Tidak ada yang bisa di-undo.\n"; break; }
+                cout << "Dikembalikan: " << u.restored << ", gagal: " << u.failed << "\n";
+                for (const auto& m : u.errors) cout << "  ! " << m << "\n";
                 break;
             }
-            case 4: std::cout << "[TODO] Pengaturan aturan (ConfigParser)\n"; break;
+            case 4: cout << "[TODO] Pengaturan aturan (ConfigParser)\n"; break;
             case 5: showLog(logger); break;
-            case 0: std::cout << "Sampai jumpa.\n"; break;
-            default: std::cout << "Menu tidak dikenal.\n";
+            case 0: cout << "Sampai jumpa.\n"; break;
+            default: cout << "Menu tidak dikenal.\n";
         }
     }
     return 0;

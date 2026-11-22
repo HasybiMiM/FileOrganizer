@@ -6,11 +6,11 @@ using namespace std;
 
 namespace fs = filesystem;
 
-vector<PlannedMove> buildPlan(const fs::path& base, bool recursive, const Classifier& classifier) {
+vector<PlannedMove> buildPlan(const fs::path& base, bool recursive, const Classifier& classifier, OrganizeMode mode) {
     vector<PlannedMove> plan;
     for (auto& file : Scanner::scan(base, recursive)) {
         PlannedMove p;
-        p.category = classifier.classifyByExtension(file);
+        p.category = classifier.classify(file, mode);
         p.file = move(file);
         plan.push_back(move(p));
     }
