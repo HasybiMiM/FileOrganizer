@@ -1,0 +1,32 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+#include "Classifier.hpp"
+
+using namespace std;
+
+struct ConfigResult {
+    bool fileFound = false;
+    int loaded = 0;
+    vector<string> errors;
+};
+
+class ConfigParser {
+public:
+    explicit ConfigParser(filesystem::path file = "config/Rules.txt");
+
+    const filesystem::path& path() const { return file_; }
+
+    ConfigResult load(Classifier& classifier) const;
+
+    string addRule(const string& extension, const string& folder) const;
+
+    static string normalizeExtension(const string& extension);
+
+    static bool isValidFolderName(const string& name);
+
+private:
+    filesystem::path file_;
+};

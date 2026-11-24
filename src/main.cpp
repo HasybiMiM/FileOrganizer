@@ -2,11 +2,13 @@
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <string>
 #include <system_error>
 #include <vector>
 
 #include "Classifier.hpp"
+#include "ConfigParser.hpp"
 #include "Logger.hpp"
 #include "Organizer.hpp"
 #include "Scanner.hpp"
@@ -19,13 +21,13 @@ namespace {
 
 void showMenu() {
     cout << "\n=== FILE ORGANIZER ===\n"
-              << "1. Organisasi folder\n"
-              << "2. Preview (dry run)\n"
-              << "3. Undo organisasi terakhir\n"
-              << "4. Pengaturan aturan\n"
-              << "5. Lihat log\n"
-              << "0. Keluar\n"
-              << "Pilih menu: ";
+         << "1. Organisasi folder\n"
+         << "2. Preview (dry run)\n"
+         << "3. Undo organisasi terakhir\n"
+         << "4. Pengaturan aturan\n"
+         << "5. Lihat log\n"
+         << "0. Keluar\n"
+         << "Pilih menu: ";
 }
 
 string prettySession(const string& id) {
@@ -56,10 +58,10 @@ fs::path askFolder() {
 // Meminta mode organisasi. Mengembalikan false bila pilihan tidak dikenal.
 bool askMode(OrganizeMode& mode) {
     cout << "Mode organisasi:\n"
-              << "  1. Ekstensi (Images, Documents, ...)\n"
-              << "  2. Tanggal modifikasi (2026-11, ...)\n"
-              << "  3. Ukuran (Kecil, Sedang, Besar)\n"
-              << "Pilih mode: ";
+         << "  1. Ekstensi (Images, Documents, ...)\n"
+         << "  2. Tanggal modifikasi (2026-11, ...)\n"
+         << "  3. Ukuran (Kecil, Sedang, Besar)\n"
+         << "Pilih mode: ";
     string input;
     getline(cin, input);
     const char c = input.empty() ? ' ' : input[0];
@@ -93,9 +95,9 @@ void printPlan(const vector<PlannedMove>& plan, const fs::path& base) {
 
 void printSummary(const OrganizeSummary& s) {
     cout << "\nSelesai.\n"
-              << "Dipindah : " << s.moved << "\n"
-              << "Dilewati : " << s.skipped << "\n"
-              << "Gagal    : " << s.failed << "\n";
+         << "Dipindah : " << s.moved << "\n"
+         << "Dilewati : " << s.skipped << "\n"
+         << "Gagal    : " << s.failed << "\n";
     for (const auto& e : s.errors) cout << "  ! " << e << "\n";
 }
 
@@ -116,17 +118,80 @@ void showLog(const Logger& logger) {
         }
         const auto& d = e.record.destination;
         cout << "  " << e.record.source.filename().string() << "  ->  "
-                  << (d.parent_path().filename() / d.filename()).string() << "\n";
+             << (d.parent_path().filename() / d.filename()).string() << "\n";
     }
     cout << "\nTotal: " << entries.size() << " pemindahan dalam "
-              << sessions << " sesi\n";
+         << sessions << " sesi\n";
+}
+
+
+void printConfigResult(const ConfigResult& r, const fs::path& file) {
+    if (!r.fileFound) {
+        cout << "File " << file.string() << " tidak ditemukan, memakai aturan bawaan.\n";
+        return;
+    }
+    cout << r.loaded << " aturan dimuat dari " << file.string() << "\n";
+    for (const auto& e : r.errors) cout << "  ! " << e << "\n";
+}
+
+void showRules(const Classifier& classifier) {
+    map<string, vector<string>> byFolder;
+    for (const auto& [ext, folder] : classifier.rules()) byFolder[folder].push_back(ext);
+
+    cout << "\nAturan ekstensi aktif (ekstensi lain masuk ke Others):\n";
+    for (const auto& [folder, exts] : byFolder) {
+        cout << "  " << folder << ":";
+        for (const auto& e : exts) cout << " " << e;
+        cout << "\n";
+    }
+}
+
+void settingsMenu(Classifier& classifier, const ConfigParser& config) {
+    while (true) {
+        cout << "\n--- Pengaturan aturan ---\n"
+             << "1. Lihat aturan aktif\n"
+             << "2. Muat ulang dari " << config.path().string() << "\n"
+             << "3. Tambah aturan\n"
+             << "0. Kembali\n"
+             << "Pilih: ";
+        string input;
+        if (!getline(cin, input)) return;
+        const char c = input.empty() ? ' ' : input[0];
+
+        if (c == '0') return;
+        if (c == '1') {
+            showRules(classifier);
+        } else if (c == '2') {
+            classifier = Classifier();   // reset ke aturan bawaan, lalu terapkan isi file
+            printConfigResult(config.load(classifier), config.path());
+        } else if (c == '3') {
+            string ext, folder;
+            cout << "Ekstensi (contoh: heic): ";
+            getline(cin, ext);
+            cout << "Folder tujuan (contoh: Images): ";
+            getline(cin, folder);
+
+            const string error = config.addRule(ext, folder);
+            if (!error.empty()) {
+                cout << "Ditolak: " << error << "\n";
+            } else {
+                classifier.setRule(ConfigParser::normalizeExtension(ext), folder);
+                cout << "Aturan ditambahkan dan disimpan ke " << config.path().string() << "\n";
+            }
+        } else {
+            cout << "Pilihan tidak dikenal.\n";
+        }
+    }
 }
 
 } // namespace
 
 int main() {
     Classifier classifier;
-    Logger logger;
+    Logger logger;         
+    ConfigParser config;   
+
+    printConfigResult(config.load(classifier), config.path());
 
     int choice = -1;
     while (choice != 0) {
@@ -139,6 +204,7 @@ int main() {
             choice = -1;
             continue;
         }
+        // Buang sisa baris supaya getline di bawah tidak membaca Enter sisa.
         cin.ignore(numeric_limits<streamsize>::max(), '\n');
 
         switch (choice) {
@@ -174,7 +240,7 @@ int main() {
                 for (const auto& m : u.errors) cout << "  ! " << m << "\n";
                 break;
             }
-            case 4: cout << "[TODO] Pengaturan aturan (ConfigParser)\n"; break;
+            case 4: settingsMenu(classifier, config); break;
             case 5: showLog(logger); break;
             case 0: cout << "Sampai jumpa.\n"; break;
             default: cout << "Menu tidak dikenal.\n";

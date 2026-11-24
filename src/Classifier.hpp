@@ -22,6 +22,8 @@ public:
 
     void setRule(const string& extension, const string& folder);
 
-    private:
+    const map<string, string>& rules() const { return rules_; }
+
+private:
     map<string, string> rules_;
 };

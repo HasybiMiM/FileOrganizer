@@ -1,0 +1,8 @@
+# Aturan kategori kustom untuk File Organizer
+# Format:  ekstensi = NamaFolder
+# Aturan di sini menimpa aturan bawaan. Baris berawalan # diabaikan.
+# Nama folder tidak boleh mengandung / \ : * ? " < > |
+
+heic = Images
+webm = Videos
+m4a  = Audio
