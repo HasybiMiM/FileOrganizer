@@ -51,7 +51,7 @@ string Classifier::classifyByDate(const FileInfo& file) {
 #ifdef _WIN32
     if (localtime_s(&tm, &t) != 0) return "Tanpa-tanggal";
 #else
-    if (localtime_r(&t, %tm) == nullptr) return "Tanpa-tanggal";
+    if (localtime_r(&t, &tm) == nullptr) return "Tanpa-tanggal";
 #endif
 
     char buf[32];

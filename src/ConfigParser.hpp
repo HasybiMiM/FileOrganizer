@@ -15,7 +15,7 @@ struct ConfigResult {
 
 class ConfigParser {
 public:
-    explicit ConfigParser(filesystem::path file = "config/Rules.txt");
+    explicit ConfigParser(filesystem::path file = "config/rules.txt");
 
     const filesystem::path& path() const { return file_; }
 
