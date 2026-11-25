@@ -68,7 +68,7 @@ ConfigResult ConfigParser::load(Classifier& classifier) const {
     while (getline(in, line)) {
         ++lineNo;
 
-        if (lineNo == 1 && line.compare(0, 3, "\xEF\x88\xBF") == 0) line.erase(0, 3);
+        if (lineNo == 1 && line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
 
         line = trim(line);
         if (line.empty() || line[0] == '#') continue;

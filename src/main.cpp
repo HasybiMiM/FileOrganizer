@@ -7,12 +7,12 @@
 #include <system_error>
 #include <vector>
 
-#include "Classifier.hpp"
-#include "ConfigParser.hpp"
-#include "Logger.hpp"
-#include "Organizer.hpp"
-#include "Scanner.hpp"
-#include "Undo.hpp"
+#include "../src/Classifier/Classifier.hpp"
+#include "../src/ConfigParser/ConfigParser.hpp"
+#include "../src/Logger/Logger.hpp"
+#include "../src/Organizer/Organizer.hpp"
+#include "../src/Scanner/Scanner.hpp"
+#include "../src/Undo/Undo.hpp"
 
 using namespace std;
 namespace fs = filesystem;
@@ -125,12 +125,12 @@ void showLog(const Logger& logger) {
 }
 
 
-void printConfigResult(const ConfigResult& r, const fs::path& file) {
+void printConfigResult(const ConfigResult& r) {
     if (!r.fileFound) {
-        cout << "File " << file.string() << " tidak ditemukan, memakai aturan bawaan.\n";
+        cout << "File aturan tidak ditemukan, memakai aturan bawaan.\n";
         return;
     }
-    cout << r.loaded << " aturan dimuat dari " << file.string() << "\n";
+    cout << r.loaded << " aturan dimuat.\n";
     for (const auto& e : r.errors) cout << "  ! " << e << "\n";
 }
 
@@ -150,7 +150,7 @@ void settingsMenu(Classifier& classifier, const ConfigParser& config) {
     while (true) {
         cout << "\n--- Pengaturan aturan ---\n"
              << "1. Lihat aturan aktif\n"
-             << "2. Muat ulang dari " << config.path().string() << "\n"
+             << "2. Muat ulang dari file config\n"
              << "3. Tambah aturan\n"
              << "0. Kembali\n"
              << "Pilih: ";
@@ -163,7 +163,7 @@ void settingsMenu(Classifier& classifier, const ConfigParser& config) {
             showRules(classifier);
         } else if (c == '2') {
             classifier = Classifier();   // reset ke aturan bawaan, lalu terapkan isi file
-            printConfigResult(config.load(classifier), config.path());
+            printConfigResult(config.load(classifier));
         } else if (c == '3') {
             string ext, folder;
             cout << "Ekstensi (contoh: heic): ";
@@ -176,7 +176,7 @@ void settingsMenu(Classifier& classifier, const ConfigParser& config) {
                 cout << "Ditolak: " << error << "\n";
             } else {
                 classifier.setRule(ConfigParser::normalizeExtension(ext), folder);
-                cout << "Aturan ditambahkan dan disimpan ke " << config.path().string() << "\n";
+                cout << "Aturan ditambahkan dan disimpan\n";
             }
         } else {
             cout << "Pilihan tidak dikenal.\n";
@@ -191,7 +191,7 @@ int main() {
     Logger logger;         
     ConfigParser config;   
 
-    printConfigResult(config.load(classifier), config.path());
+    printConfigResult(config.load(classifier));
 
     int choice = -1;
     while (choice != 0) {

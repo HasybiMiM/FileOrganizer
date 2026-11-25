@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-#include "Classifier.hpp"
+#include "../Classifier/Classifier.hpp"
 
 using namespace std;
 
@@ -15,7 +15,7 @@ struct ConfigResult {
 
 class ConfigParser {
 public:
-    explicit ConfigParser(filesystem::path file = "config/Rules.txt");
+    explicit ConfigParser(filesystem::path file = "../config/rules.txt");
 
     const filesystem::path& path() const { return file_; }
 

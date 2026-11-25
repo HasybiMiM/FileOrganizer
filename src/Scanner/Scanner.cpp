@@ -20,8 +20,12 @@ namespace {
         info.path = entry.path();
         info.name = entry.path().filename().string();
         info.extension = toLower(entry.path().extension().string());
-        info.size = entry.is_regular_file() ? entry.file_size() : 0;
-        info.modifiedTime = entry.last_write_time();
+        
+        info.size = entry.file_size(ec);
+        if (ec) info.size = static_cast<uintmax_t>(-1);
+
+        info.modifiedTime = entry.last_write_time(ec);
+        if (ec) info.modifiedTime = fs::file_time_type::min();
         return info;
     }
 } // namespace
@@ -37,7 +41,7 @@ vector<FileInfo> Scanner::scan(const fs::path& folder, bool recursive) {
 
     auto handle = [&files](const fs::directory_entry& entry) {
         error_code e;
-        if (entry.is_regular_file()) {
+        if (entry.is_regular_file(e) && !e) {
             files.push_back(makeInfo(entry));
         }
     };

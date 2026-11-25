@@ -2,10 +2,10 @@
 #include <filesystem>
 #include <string>
 #include <vector>
-#include "Classifier.hpp"
-#include "Logger.hpp"
-#include "Mover.hpp"
-#include "Scanner.hpp"
+#include "../Classifier/Classifier.hpp"
+#include "../Logger/Logger.hpp"
+#include "../Mover/Mover.hpp"
+#include "../Scanner/Scanner.hpp"
 
 using namespace std;
 
