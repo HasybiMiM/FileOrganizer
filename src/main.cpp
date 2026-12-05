@@ -6,6 +6,12 @@
 #include <string>
 #include <system_error>
 #include <vector>
+#include <algorithm>
+#include <cstdlib>
+#include <memory>
+#ifdef USE_MYSQL
+#include "../src/Database/Database.hpp"
+#endif
 
 #include "../src/Classifier/Classifier.hpp"
 #include "../src/ConfigParser/ConfigParser.hpp"
@@ -36,6 +42,64 @@ string prettySession(const string& id) {
            id.substr(9, 2) + ":" + id.substr(11, 2) + ":" + id.substr(13, 2);
 }
 
+string envPath(const char* name) {
+    const char* v = getenv(name);
+    return v ? string(v) : string();
+}
+
+string normalizePath(const fs::path& p) {
+    string s = p.lexically_normal().generic_string();
+    while (s.size() > 1 && s.back() == '/') s.pop_back();
+    transform(s.begin(), s.end(), s.begin(),
+              [](unsigned char c) { return static_cast<char>(tolower(c)); });
+    return s;
+}
+
+string modeName(OrganizeMode m) {
+    switch (m) {
+        case OrganizeMode::Date: return "Date";
+        case OrganizeMode::Size: return "Size";
+        default:                 return "Extension";
+    }
+}
+
+bool sameOrInside(const string& path, const string& base) {
+    if (base.empty()) return false;
+    if (path == base) return true;
+    return path.size() > base.size() &&
+           path.compare(0, base.size(), base) == 0 &&
+           path[base.size()] == '/';
+}
+
+// true bila folder adalah root drive, folder sistem (termasuk isinya),
+// atau folder home itu sendiri (subfolder seperti Downloads tetap boleh).
+bool isProtectedFolder(const fs::path& folder) {
+    error_code ec;
+    fs::path canon = fs::weakly_canonical(folder, ec);
+    if (ec) canon = folder;
+
+    if (canon == canon.root_path()) return true;
+    const string p = normalizePath(canon);
+
+    const vector<string> systemDirs = {
+        envPath("SystemRoot"), envPath("ProgramFiles"),
+        envPath("ProgramFiles(x86)"), envPath("ProgramData"),
+        "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc",
+        "/run", "/sbin", "/sys", "/usr", "/var", "/System", "/Library"
+    };
+    for (const auto& d : systemDirs) {
+        if (!d.empty() && sameOrInside(p, normalizePath(d))) return true;
+    }
+
+    const vector<string> exactOnly = {
+        envPath("USERPROFILE"), envPath("HOME"), "/home", "/Users"
+    };
+    for (const auto& d : exactOnly) {
+        if (!d.empty() && p == normalizePath(d)) return true;
+    }
+    return false;
+}
+
 // Meminta path folder. Mengembalikan path absolut, atau path kosong bila tidak valid.
 fs::path askFolder() {
     cout << "Path folder: ";
@@ -52,7 +116,12 @@ fs::path askFolder() {
         cout << "Path tidak valid.\n";
         return {};
     }
-    return fs::absolute(input);
+    const fs::path abs = fs::absolute(input);
+    if (isProtectedFolder(abs)) {
+        cout << "Folder ini dilindungi, tidak boleh diorganisasi.\n";
+        return {};
+    }
+    return abs;
 }
 
 // Meminta mode organisasi. Mengembalikan false bila pilihan tidak dikenal.
@@ -80,6 +149,10 @@ bool confirm(const string& question) {
     string answer;
     getline(cin, answer);
     return !answer.empty() && (answer[0] == 'y' || answer[0] == 'Y');
+}
+
+bool askRecursive() {
+    return confirm("Pindai subfolder juga?");
 }
 
 void printPlan(const vector<PlannedMove>& plan, const fs::path& base) {
@@ -189,7 +262,23 @@ void settingsMenu(Classifier& classifier, const ConfigParser& config) {
 int main() {
     Classifier classifier;
     Logger logger;         
-    ConfigParser config;   
+    ConfigParser config; 
+
+#ifdef USE_MYSQL
+    {
+        DbConfig dbCfg;
+        if (Database::loadConfig("config/db.txt", dbCfg)) {
+            auto db = make_shared<Database>(dbCfg);
+            if (db->connect()) {
+                logger.useDatabase(db);
+                cout << "Log memakai MySQL (" << dbCfg.database << ").\n";
+            } else {
+                cout << "MySQL tidak bisa dipakai (" << db->lastError()
+                     << "), log memakai file teks.\n";
+            }
+        }
+    }
+#endif
 
     printConfigResult(config.load(classifier));
 
@@ -213,9 +302,19 @@ int main() {
                 if (base.empty()) break;
                 OrganizeMode mode;
                 if (!askMode(mode)) break;
-                const auto plan = buildPlan(base, false, classifier, mode);
+                const bool recursive = askRecursive();
+                const auto plan = buildPlan(base, recursive, classifier, mode);
                 if (plan.empty()) { cout << "Tidak ada file untuk diorganisasi.\n"; break; }
-                printSummary(executePlan(plan, base, ConflictPolicy::Rename, logger));
+                cout << "\nFolder: " << base.string() << "\n"
+                     << plan.size() << " file akan dipindahkan.\n";
+                if (!confirm("Lanjutkan?")) {
+                    cout << "Dibatalkan, tidak ada file yang dipindah.\n";
+                    break;
+                }
+                SessionMeta meta;
+                meta.mode = modeName(mode);
+                meta.recursive = recursive;
+                printSummary(executePlan(plan, base, ConflictPolicy::Rename, logger, meta));
                 break;
             }
             case 2: {
@@ -223,11 +322,15 @@ int main() {
                 if (base.empty()) break;
                 OrganizeMode mode;
                 if (!askMode(mode)) break;
-                const auto plan = buildPlan(base, false, classifier, mode);
+                const bool recursive = askRecursive();
+                const auto plan = buildPlan(base, recursive, classifier, mode);
                 if (plan.empty()) { cout << "Tidak ada file untuk diorganisasi.\n"; break; }
                 printPlan(plan, base);
                 if (confirm("\nLanjutkan organisasi?")) {
-                    printSummary(executePlan(plan, base, ConflictPolicy::Rename, logger));
+                    SessionMeta meta;
+                    meta.mode = modeName(mode);
+                    meta.recursive = recursive;
+                    printSummary(executePlan(plan, base, ConflictPolicy::Rename, logger, meta));
                 } else {
                     cout << "Dibatalkan, tidak ada file yang dipindah.\n";
                 }

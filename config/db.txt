@@ -1,0 +1,8 @@
+# Salin file ini menjadi config/db.txt untuk mengaktifkan log ke MySQL.
+# Tanpa config/db.txt, program memakai logs/history.log (file teks).
+# JANGAN di-commit ke GitHub: tambahkan "config/db.txt" ke .gitignore.
+host = 127.0.0.1
+port = 3306
+user = root
+password =
+database = cpp_database
