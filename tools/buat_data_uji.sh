@@ -28,13 +28,15 @@ mkdir -p "$DIR/sub" "$DIR/kosong" "$DIR/massal"
 : > "$DIR/sub/foto1.jpg"
 : > "$DIR/sub/dokumen.docx"
 
-# Mode ukuran: Kecil (<1 MB), Sedang (<100 MB), Besar (>=100 MB). Berkas sparse, cepat dibuat.
-truncate -s 2M   "$DIR/sedang.bin"
-truncate -s 101M "$DIR/besar.bin"
+# Mode ukuran: Kecil (<1 MB), Sedang (<100 MB), Besar (>=100 MB).
+# Berkas sparse lewat dd (jalan di Linux, macOS, dan Termux; macOS tidak punya "truncate").
+dd if=/dev/null of="$DIR/sedang.bin" bs=1 count=0 seek=2097152   2>/dev/null
+dd if=/dev/null of="$DIR/besar.bin"  bs=1 count=0 seek=105906176 2>/dev/null
 
 # Mode tanggal: file lama masuk folder bulan yang berbeda
 echo "isi" > "$DIR/lama.txt"
-touch -d "2025-03-15 10:00" "$DIR/lama.txt"
+# "touch -d" untuk GNU (Linux/Termux), "touch -t" untuk BSD (macOS)
+touch -d "2025-03-15 10:00" "$DIR/lama.txt" 2>/dev/null || touch -t 202503151000 "$DIR/lama.txt"
 
 # Uji escaping database: tanda kutip tunggal pada nama file
 : > "$DIR/o'brien.txt"

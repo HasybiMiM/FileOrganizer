@@ -1,8 +1,17 @@
 # Salin file ini menjadi config/db.txt untuk mengaktifkan log ke MySQL.
 # Tanpa config/db.txt, program memakai logs/history.log (file teks).
 # JANGAN di-commit ke GitHub: tambahkan "config/db.txt" ke .gitignore.
-host = 127.0.0.1
+host = 192.168.1.6
 port = 3306
-user = root
-password =
+user = organizer
+password = hasybi23
 database = cpp_database
+
+# --- Pembersihan riwayat (hanya mode MySQL; dibaca saat program mulai) ---
+# retention_days     : sesi lebih tua dari sekian hari dihapus dari database.
+#                      0 = tidak pernah menghapus. Angka 1-6 otomatis dinaikkan ke 7.
+# keep_undo_sessions : sekian sesi aktif TERBARU per OS tidak pernah dihapus,
+#                      berapa pun umurnya, supaya undo terakhir tetap bisa dipakai. Minimal 1.
+# Ubah angkanya kapan saja sesuai kebutuhan, lalu jalankan ulang program.
+retention_days = 30
+keep_undo_sessions = 10

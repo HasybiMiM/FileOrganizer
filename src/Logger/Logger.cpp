@@ -4,9 +4,12 @@
 #include <ctime>
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <system_error>
 #include <utility>
+
+#include "../Platform/Platform.hpp"
 
 #ifdef USE_MYSQL
 #include "../Database/Database.hpp"
@@ -16,8 +19,31 @@ using namespace std;
 
 namespace fs = std::filesystem;
 
-#ifdef USE_MYSQL
 namespace {
+    int toInt(const string& s, int fallback) {
+        try { return stoi(s); } catch (...) { return fallback; }
+    }
+
+    // Menyisakan entri milik maxSessions sesi terbaru (urutan asli dipertahankan).
+    vector<logEntry> keepLastSessions(vector<logEntry> entries, int maxSessions) {
+        if (maxSessions <= 0) return entries;
+
+        vector<string> order;
+        set<string> seen;
+        for (const auto& e : entries) {
+            if (seen.insert(e.sessionId).second) order.push_back(e.sessionId);
+        }
+        if (static_cast<int>(order.size()) <= maxSessions) return entries;
+
+        const set<string> keep(order.end() - maxSessions, order.end());
+        vector<logEntry> out;
+        for (auto& e : entries) {
+            if (keep.count(e.sessionId)) out.push_back(move(e));
+        }
+        return out;
+    }
+
+#ifdef USE_MYSQL
     // Path disimpan di database sebagai UTF-8 (tabel memakai utf8mb4).
     string toUtf8(const fs::path& p) {
 #if defined(__cpp_char8_t)
@@ -31,8 +57,17 @@ namespace {
     fs::path fromUtf8(const string& s) {
         return fs::u8path(s);
     }
-}
+
+    string inList(Database& db, const vector<string>& ids, size_t from, size_t to) {
+        string list;
+        for (size_t i = from; i < to; ++i) {
+            if (i > from) list += ", ";
+            list += db.quote(ids[i]);
+        }
+        return list;
+    }
 #endif
+}
 
 Logger::Logger(fs::path logFile) : logFile_(move(logFile)) { }
 
@@ -55,6 +90,10 @@ string Logger::newSessionId() {
     return out.str();
 }
 
+string Logger::currentOs() {
+    return detectOs();
+}
+
 void Logger::useDatabase(shared_ptr<Database> db) {
     db_ = move(db);
     knownSessions_.clear();
@@ -62,16 +101,17 @@ void Logger::useDatabase(shared_ptr<Database> db) {
 
 // ---------------------------------------------------------------------
 // Antarmuka publik: pilih MySQL bila tersedia, jika tidak file teks
+// ---------------------------------------------------------------------
 
 void Logger::beginSession(const string& sessionId, const SessionMeta& meta) const {
 #ifdef USE_MYSQL
     if (db_) {
         const string sql =
             "INSERT IGNORE INTO sessions (session_id, created_at, base_folder, mode, "
-            "conflict_policy, is_recursive) VALUES (" +
+            "conflict_policy, os_type, is_recursive) VALUES (" +
             db_->quote(sessionId) + ", NOW(), " + db_->quote(toUtf8(meta.baseFolder)) + ", " +
             db_->quote(meta.mode) + ", " + db_->quote(meta.policy) + ", " +
-            (meta.recursive ? "1" : "0") + ")";
+            db_->quote(currentOs()) + ", " + (meta.recursive ? "1" : "0") + ")";
         if (db_->execute(sql)) knownSessions_.insert(sessionId);
     }
 #else
@@ -99,11 +139,11 @@ bool Logger::append(const string& sessionId, const MoveRecord& record) const {
     return appendText(sessionId, record);
 }
 
-vector<logEntry> Logger::readAll() const {
+vector<logEntry> Logger::readAll(int maxSessions) const {
 #ifdef USE_MYSQL
-    if (db_) return readAllDb();
+    if (db_) return readAllDb(maxSessions);
 #endif
-    return readAllText();
+    return keepLastSessions(readAllText(), maxSessions);
 }
 
 vector<logEntry> Logger::lastSession() const {
@@ -129,7 +169,87 @@ bool Logger::removeSession(const string& sessionId) const {
 }
 
 // ---------------------------------------------------------------------
+// Pembersihan riwayat lama
+// ---------------------------------------------------------------------
+
+vector<string> Logger::sessionsToPurge(const vector<vector<string>>& rows,
+                                       int effectiveDays, int keepPerOs) {
+    vector<string> ids;
+    if (effectiveDays <= 0) return ids;
+    if (keepPerOs < 1) keepPerOs = 1;
+
+    map<string, int> protectedPerOs;
+    for (const auto& r : rows) {            // dari sesi terbaru ke terlama
+        if (r.size() < 4) continue;
+        const string& id = r[0];
+        const string& os = r[1];
+        const int activeRows = toInt(r[2], 0);
+        const int ageDays = toInt(r[3], 0);
+
+        // Sesi aktif (masih bisa di-undo) yang termasuk keepPerOs terbaru: tidak disentuh.
+        if (activeRows > 0 && protectedPerOs[os] < keepPerOs) {
+            ++protectedPerOs[os];
+            continue;
+        }
+        if (ageDays > effectiveDays) ids.push_back(id);
+    }
+    return ids;
+}
+
+PurgeResult Logger::purgeOldSessions(int retentionDays, int keepUndoSessions) const {
+    PurgeResult r;
+    r.effectiveDays = retentionDays;
+    if (retentionDays <= 0) return r;                       // 0 = tidak pernah menghapus
+
+    if (retentionDays < kMinRetentionDays) {
+        r.effectiveDays = kMinRetentionDays;
+        r.adjusted = true;
+    }
+
+#ifdef USE_MYSQL
+    if (!db_) return r;
+
+    // Umur sesi dihitung dari aktivitas terakhirnya (dipindah atau di-undo),
+    // supaya entri tambahan dari undo yang gagal sebagian tidak membuatnya cepat terhapus.
+    vector<vector<string>> rows;
+    const string sql =
+        "SELECT s.session_id, s.os_type, "
+        "COALESCE(SUM(m.move_id IS NOT NULL AND m.undone_at IS NULL), 0) AS active_rows, "
+        "TIMESTAMPDIFF(DAY, GREATEST(s.created_at, "
+        "COALESCE(MAX(m.moved_at), s.created_at), "
+        "COALESCE(MAX(m.undone_at), s.created_at)), NOW()) AS age_days "
+        "FROM sessions s LEFT JOIN moves m ON m.session_id = s.session_id "
+        "GROUP BY s.session_id, s.os_type, s.created_at "
+        "ORDER BY s.created_at DESC, s.session_id DESC";
+    if (!db_->query(sql, rows)) {
+        r.ok = false;
+        r.error = db_->lastError();
+        return r;
+    }
+
+    const vector<string> ids = sessionsToPurge(rows, r.effectiveDays, keepUndoSessions);
+
+    // Menghapus baris sessions; baris moves ikut terhapus lewat ON DELETE CASCADE.
+    const size_t chunk = 200;
+    for (size_t i = 0; i < ids.size(); i += chunk) {
+        const size_t to = min(ids.size(), i + chunk);
+        if (!db_->execute("DELETE FROM sessions WHERE session_id IN (" +
+                          inList(*db_, ids, i, to) + ")")) {
+            r.ok = false;
+            r.error = db_->lastError();
+            return r;
+        }
+        r.sessionsRemoved += static_cast<int>(to - i);
+    }
+#else
+    (void)keepUndoSessions;
+#endif
+    return r;
+}
+
+// ---------------------------------------------------------------------
 // File teks
+// ---------------------------------------------------------------------
 
 bool Logger::appendText(const string& sessionId, const MoveRecord& record) const {
     error_code ec;
@@ -196,6 +316,7 @@ bool Logger::removeSessionText(const string& sessionId) const {
 
 // ---------------------------------------------------------------------
 // MySQL
+// ---------------------------------------------------------------------
 #ifdef USE_MYSQL
 
 // Tabel moves punya foreign key ke sessions, jadi barisnya harus ada dulu.
@@ -206,9 +327,9 @@ void Logger::ensureSessionRow(const string& sessionId, const MoveRecord& record)
     const fs::path base = record.destination.parent_path().parent_path();
     const string sql =
         "INSERT IGNORE INTO sessions (session_id, created_at, base_folder, mode, "
-        "conflict_policy, is_recursive) VALUES (" +
+        "conflict_policy, os_type, is_recursive) VALUES (" +
         db_->quote(sessionId) + ", NOW(), " + db_->quote(toUtf8(base)) +
-        ", 'Extension', 'Rename', 0)";
+        ", 'Extension', 'Rename', " + db_->quote(currentOs()) + ", 0)";
     if (db_->execute(sql)) knownSessions_.insert(sessionId);
 }
 
@@ -229,11 +350,26 @@ bool Logger::appendDb(const string& sessionId, const MoveRecord& record) const {
     return db_->execute(sql);
 }
 
-vector<logEntry> Logger::readAllDb() const {
+// Hanya sesi dari OS yang sama: path Windows (C:\...) tidak berarti di Linux, dan sebaliknya.
+vector<logEntry> Logger::readAllDb(int maxSessions) const {
     vector<logEntry> entries;
     vector<vector<string>> rows;
+
+    string idsSql =
+        "SELECT DISTINCT m.session_id FROM moves m "
+        "JOIN sessions s ON s.session_id = m.session_id "
+        "WHERE m.undone_at IS NULL AND s.os_type = " + db_->quote(currentOs()) +
+        " ORDER BY m.session_id DESC";
+    if (maxSessions > 0) idsSql += " LIMIT " + to_string(maxSessions);
+
+    if (!db_->query(idsSql, rows) || rows.empty()) return entries;
+
+    vector<string> ids;
+    for (const auto& r : rows) ids.push_back(r[0]);
+
     if (!db_->query("SELECT session_id, source_path, destination_path FROM moves "
-                    "WHERE undone_at IS NULL ORDER BY move_id", rows)) {
+                    "WHERE undone_at IS NULL AND session_id IN (" +
+                    inList(*db_, ids, 0, ids.size()) + ") ORDER BY move_id", rows)) {
         return entries;
     }
     for (const auto& r : rows) {
@@ -246,12 +382,16 @@ vector<logEntry> Logger::readAllDb() const {
     return entries;
 }
 
+// Urutan paling lama ke paling baru, sama seperti versi file teks
+// (Undo memprosesnya dari belakang). Hanya sesi dari OS yang sama.
 vector<logEntry> Logger::lastSessionDb() const {
     vector<logEntry> entries;
     vector<vector<string>> rows;
 
-    if (!db_->query("SELECT session_id FROM moves WHERE undone_at IS NULL "
-                    "ORDER BY move_id DESC LIMIT 1", rows) || rows.empty()) {
+    if (!db_->query("SELECT m.session_id FROM moves m "
+                    "JOIN sessions s ON s.session_id = m.session_id "
+                    "WHERE m.undone_at IS NULL AND s.os_type = " + db_->quote(currentOs()) +
+                    " ORDER BY m.move_id DESC LIMIT 1", rows) || rows.empty()) {
         return entries;
     }
     const string last = rows[0][0];
@@ -277,11 +417,11 @@ bool Logger::removeSessionDb(const string& sessionId) const {
                         db_->quote(sessionId) + " AND undone_at IS NULL");
 }
 
-#else
+#else   // tanpa MySQL: fungsi ini tidak pernah dipanggil
 
 void Logger::ensureSessionRow(const string&, const MoveRecord&) const { }
 bool Logger::appendDb(const string&, const MoveRecord&) const { return false; }
-vector<logEntry> Logger::readAllDb() const { return {}; }
+vector<logEntry> Logger::readAllDb(int) const { return {}; }
 vector<logEntry> Logger::lastSessionDb() const { return {}; }
 bool Logger::removeSessionDb(const string&) const { return false; }
 

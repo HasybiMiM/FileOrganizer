@@ -9,10 +9,16 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # ---------------------------------------------------------------------
 # Opsi
 #   -DUSE_MYSQL=ON                    aktifkan dukungan MySQL/MariaDB
-#   -DMYSQL_ROOT=C:/msys64/mingw64    folder MariaDB (MSYS2 MinGW64)
+#   -DMYSQL_ROOT=C:/msys64/mingw64    folder MariaDB (Windows/MSYS2). Linux, macOS, Termux: biasanya tidak perlu
 # ---------------------------------------------------------------------
 option(USE_MYSQL "Aktifkan dukungan MySQL/MariaDB" OFF)
-set(MYSQL_ROOT "C:/msys64/mingw64" CACHE PATH "Folder instalasi MariaDB client")
+if(WIN32)
+    set(_mysql_default_root "C:/msys64/mingw64")
+else()
+    set(_mysql_default_root "")
+endif()
+set(MYSQL_ROOT "${_mysql_default_root}" CACHE PATH
+    "Folder instalasi MariaDB client (kosong = cari otomatis di lokasi umum)")
 
 # ---------------------------------------------------------------------
 # Program utama
@@ -63,13 +69,21 @@ endif()
 # MySQL / MariaDB (opsional)
 # ---------------------------------------------------------------------
 if(USE_MYSQL)
+    # Lokasi pencarian: MYSQL_ROOT (bila diisi) + lokasi umum Linux, macOS (Homebrew), dan Termux
+    set(_mysql_roots)
+    if(MYSQL_ROOT)
+        list(APPEND _mysql_roots "${MYSQL_ROOT}")
+    endif()
+    list(APPEND _mysql_roots /opt/homebrew /usr/local /usr /data/data/com.termux/files/usr)
+
     find_path(MYSQL_INCLUDE_DIR mysql.h
-        HINTS "${MYSQL_ROOT}/include" "${MYSQL_ROOT}/include/mysql"
-        PATH_SUFFIXES mariadb mysql)
+        HINTS ${_mysql_roots}
+        PATH_SUFFIXES include/mariadb include/mysql include)
 
     find_library(MYSQL_LIBRARY
         NAMES mariadb libmariadb mysqlclient libmysql
-        HINTS "${MYSQL_ROOT}/lib" "${MYSQL_ROOT}/lib/mariadb")
+        HINTS ${_mysql_roots}
+        PATH_SUFFIXES lib/mariadb lib lib64 lib/x86_64-linux-gnu lib/aarch64-linux-gnu)
 
     if(NOT MYSQL_INCLUDE_DIR OR NOT MYSQL_LIBRARY)
         message(FATAL_ERROR

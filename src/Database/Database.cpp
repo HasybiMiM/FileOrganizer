@@ -56,6 +56,12 @@ bool Database::loadConfig(const filesystem::path& file, DbConfig& out) {
         else if (key == "port") {
             try { out.port = static_cast<unsigned>(stoul(value)); } catch (...) { }
         }
+        else if (key == "retention_days") {
+            try { const int v = stoi(value); if (v >= 0) out.retentionDays = v; } catch (...) { }
+        }
+        else if (key == "keep_undo_sessions") {
+            try { const int v = stoi(value); if (v >= 1) out.keepUndoSessions = v; } catch (...) { }
+        }
     }
     return true;
 }
@@ -76,9 +82,9 @@ bool Database::connect() {
 
     // XAMPP lokal tidak punya SSL; Connector/C baru mewajibkannya secara bawaan.
     // Opsi ini khusus MariaDB Connector/C dan hanya wajar untuk server di komputer sendiri.
-    my_bool sslEnforce = 0;
+    char sslEnforce = 0;
     mysql_options(c, MYSQL_OPT_SSL_ENFORCE, &sslEnforce);
-    my_bool sslVerify = 0;
+    char sslVerify = 0;
     mysql_options(c, MYSQL_OPT_SSL_VERIFY_SERVER_CERT, &sslVerify);
 
     if (mysql_real_connect(c, config_.host.c_str(), config_.user.c_str(),

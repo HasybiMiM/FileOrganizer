@@ -1,8 +1,8 @@
 #pragma once
 
 #include <filesystem>
-#include <string>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace std;
@@ -13,6 +13,10 @@ struct DbConfig {
     string user = "root";
     string password;
     string database = "cpp_database";
+
+    // Pengaturan pembersihan riwayat (dibaca dari db.txt, bisa diubah kapan saja).
+    int retentionDays = 30;       // 0 = riwayat tidak pernah dihapus
+    int keepUndoSessions = 10;    // sesi aktif terbaru PER OS yang selalu dipertahankan
 };
 
 class Database {
@@ -22,16 +26,22 @@ public:
     Database(const Database&) = delete;
     Database& operator=(const Database&) = delete;
 
-    static bool loadConfig(const filesystem::path& file, DbConfig& out);  
+    // Membaca file "kunci = nilai" (host, port, user, password, database).
+    // Mengembalikan false bila file tidak ada. Kunci yang tidak ditulis memakai nilai bawaan.
+    static bool loadConfig(const filesystem::path& file, DbConfig& out);
 
     bool connect();
     bool isConnected() const;
     const string& lastError() const { return error_; }
 
+    // Meng-escape string untuk dimasukkan ke SQL (aman dari ' dan \).
     string escape(const string& value) const;
+    // escape + tanda kutip tunggal di kiri dan kanan.
     string quote(const string& value) const { return "'" + escape(value) + "'"; }
 
+    // INSERT / UPDATE / DELETE.
     bool execute(const string& sql);
+    // SELECT. Nilai NULL menjadi string kosong.
     bool query(const string& sql, vector<vector<string>>& rows);
 
 private:
