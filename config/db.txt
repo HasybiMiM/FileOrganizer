@@ -1,7 +1,7 @@
 # Salin file ini menjadi config/db.txt untuk mengaktifkan log ke MySQL.
 # Tanpa config/db.txt, program memakai logs/history.log (file teks).
 # JANGAN di-commit ke GitHub: tambahkan "config/db.txt" ke .gitignore.
-host = 192.168.1.6
+host = 10.222.226.200
 port = 3306
 user = organizer
 password = hasybi23

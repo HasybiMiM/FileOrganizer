@@ -225,6 +225,7 @@ void settingsMenu(Classifier& classifier, const ConfigParser& config) {
              << "1. Lihat aturan aktif\n"
              << "2. Muat ulang dari file config\n"
              << "3. Tambah aturan\n"
+             << "4. Hapus aturan\n"
              << "0. Kembali\n"
              << "Pilih: ";
         string input;
@@ -250,6 +251,25 @@ void settingsMenu(Classifier& classifier, const ConfigParser& config) {
             } else {
                 classifier.setRule(ConfigParser::normalizeExtension(ext), folder);
                 cout << "Aturan ditambahkan dan disimpan\n";
+            }
+        } else if (c == '4') {
+            string ext;
+            cout << "Ekstensi yang dihapus (contoh: heic): ";
+            getline(cin, ext);
+
+            if (ext.empty()) {
+                cout << "Dibatalkan.\n";
+            } else if (!confirm("Hapus aturan untuk " + ConfigParser::normalizeExtension(ext) + "?")) {
+                cout << "Dibatalkan.\n";
+            } else {
+                const string error = config.removeRule(ext);
+                if (!error.empty()) {
+                    cout << "Ditolak: " << error << "\n";
+                } else {
+                    classifier = Classifier();          // reset ke aturan bawaan
+                    printConfigResult(config.load(classifier));
+                    cout << "Aturan dihapus dan disimpan.\n";
+                }
             }
         } else {
             cout << "Pilihan tidak dikenal.\n";

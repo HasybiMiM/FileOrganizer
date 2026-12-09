@@ -6,4 +6,3 @@
 heic = Images
 webm = Videos
 m4a  = Audio
-xyz = Lainnya
