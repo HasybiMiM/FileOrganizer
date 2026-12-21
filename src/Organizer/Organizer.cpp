@@ -1,4 +1,5 @@
 #include "Organizer.hpp"
+#include "../FolderGuard/FolderGuard.hpp"
 
 #include <utility>
 
@@ -11,6 +12,14 @@ vector<PlannedMove> buildPlan(const fs::path& base, bool recursive, const Classi
     for (auto& file : Scanner::scan(base, recursive)) {
         PlannedMove p;
         p.category = classifier.classify(file, mode);
+        if (mode == OrganizeMode::Extension && FolderGuard::isSpecialTarget(p.category)) {
+            std::string error;
+            p.destinationDirectory = FolderGuard::resolveToken(p.category, &error);
+            p.externalDestination = true;
+            p.destinationError = error;
+        } else {
+            p.destinationDirectory = base / fs::u8path(p.category);
+        }
         p.file = move(file);
         plan.push_back(move(p));
     }
@@ -31,7 +40,12 @@ OrganizeSummary executePlan(const vector<PlannedMove>& plan, const fs::path& bas
     logger.beginSession(sessionId, meta);
 
     for (const auto& p : plan) {
-        const MoveResult r = Mover::moveToCategory(p.file, base, p.category, policy);
+        if (!p.destinationError.empty()) {
+            ++summary.failed;
+            summary.errors.push_back(p.file.name + ": tujuan aturan tidak valid: " + p.destinationError);
+            continue;
+        }
+        const MoveResult r = Mover::moveToDirectory(p.file, p.destinationDirectory.empty() ? base / fs::u8path(p.category) : p.destinationDirectory, policy);
         switch (r.status) {
             case MoveStatus::Moved:
                 ++summary.moved;
