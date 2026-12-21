@@ -34,6 +34,7 @@ add_executable(file_organizer
     ${SRC_DIR}/ConfigParser/ConfigParser.cpp
     ${SRC_DIR}/Organizer/Organizer.cpp
     ${SRC_DIR}/Undo/Undo.cpp
+    ${SRC_DIR}/FolderGuard/FolderGuard.cpp
 )
 
 # Kumpulkan semua folder yang berisi header, apa pun susunan subfoldernya
@@ -45,6 +46,9 @@ foreach(h ${ALL_HEADERS})
 endforeach()
 list(REMOVE_DUPLICATES INCLUDE_DIRS)
 target_include_directories(file_organizer PRIVATE ${INCLUDE_DIRS})
+if(WIN32)
+    target_link_libraries(file_organizer PRIVATE shell32 ole32)
+endif()
 
 if(MSVC)
     target_compile_options(file_organizer PRIVATE /W4 /utf-8)
@@ -101,14 +105,42 @@ if(USE_MYSQL)
 
     # DLL (Windows): salin ke folder .exe
     set(MYSQL_DLL "")
+
+
+    # Cari DLL MariaDB secara langsung
     if(WIN32)
-        find_file(MYSQL_DLL
-            NAMES libmariadb.dll libmysql.dll
-            HINTS "${MYSQL_ROOT}/bin" "${MYSQL_ROOT}/lib" "${MYSQL_ROOT}/lib/mariadb")
-        if(NOT MYSQL_DLL)
-            message(WARNING "DLL MySQL/MariaDB tidak ketemu; salin manual ke folder .exe.")
+        set(_MYSQL_DLL_PATH "")
+
+        set(_MYSQL_DLL_CANDIDATES
+            "${MYSQL_ROOT}/bin/libmariadb.dll"
+            "${MYSQL_ROOT}/bin/libmysql.dll"
+            "C:/msys64/mingw64/bin/libmariadb.dll"
+            "C:/msys64/mingw64/bin/libmysql.dll"
+        )
+
+        foreach(_DLL_CANDIDATE IN LISTS _MYSQL_DLL_CANDIDATES)
+            if(EXISTS "${_DLL_CANDIDATE}")
+                set(_MYSQL_DLL_PATH "${_DLL_CANDIDATE}")
+                break()
+            endif()
+        endforeach()
+
+        if(_MYSQL_DLL_PATH)
+            message(STATUS "MySQL DLL ditemukan: ${_MYSQL_DLL_PATH}")
+
+            add_custom_command(TARGET file_organizer POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${_MYSQL_DLL_PATH}"
+                    "$<TARGET_FILE_DIR:file_organizer>"
+            )
+        else()
+            message(FATAL_ERROR
+                "DLL MySQL/MariaDB tidak ditemukan. "
+                "Periksa C:/msys64/mingw64/bin/libmariadb.dll"
+            )
         endif()
     endif()
+
 
     # Fungsi pembantu: program tes koneksi berdiri sendiri
     function(add_db_tool name source)
@@ -135,10 +167,34 @@ if(USE_MYSQL)
         add_db_tool(db_crud_test tools/db_crud_test.cpp)
     endif()
 
-    # Salin DLL juga ke program utama
-    if(WIN32 AND MYSQL_DLL)
-        add_custom_command(TARGET file_organizer POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${MYSQL_DLL}" "$<TARGET_FILE_DIR:file_organizer>")
+endif()
+
+# ---------------------------------------------------------------------
+# Pengujian inti (aktifkan dengan -DBUILD_CORE_TESTS=ON)
+# ---------------------------------------------------------------------
+option(BUILD_CORE_TESTS "Bangun pengujian inti File Organizer" OFF)
+if(BUILD_CORE_TESTS)
+    enable_testing()
+    add_executable(uji_inti
+        uji_inti/FolderDestinationTests.cpp
+        ${SRC_DIR}/FolderGuard/FolderGuard.cpp
+        ${SRC_DIR}/Mover/Mover.cpp
+        ${SRC_DIR}/Undo/Undo.cpp
+        ${SRC_DIR}/Logger/Logger.cpp
+        ${SRC_DIR}/ConfigParser/ConfigParser.cpp
+        ${SRC_DIR}/Classifier/Classifier.cpp
+    )
+    target_include_directories(uji_inti PRIVATE ${INCLUDE_DIRS})
+    if(WIN32)
+        target_link_libraries(uji_inti PRIVATE shell32 ole32)
     endif()
+    if(MSVC)
+        target_compile_options(uji_inti PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(uji_inti PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.0)
+        target_link_libraries(uji_inti PRIVATE stdc++fs)
+    endif()
+    add_test(NAME folder_destination_tests COMMAND uji_inti)
 endif()

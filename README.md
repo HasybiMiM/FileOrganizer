@@ -72,6 +72,23 @@ Rencana pemindahan (3 file):
 Lanjutkan? (y/n):
 ```
 
+## 🎯 Tujuan Folder Khusus
+
+Aturan ekstensi dapat diarahkan ke folder pengguna di luar folder yang sedang dirapikan. Gunakan token agar konfigurasi tidak bergantung pada nama akun atau path komputer tertentu:
+
+```ini
+jpg = @Pictures
+png = @Pictures/Hasil Uji
+pdf = @Documents
+zip = @Downloads/Arsip
+mp3 = @Music
+mp4 = @Videos
+```
+
+Token yang tersedia: `@Pictures`, `@Documents`, `@Downloads`, `@Music`, dan `@Videos`. Subfolder boleh memakai spasi. Windows memakai Known Folders, Linux/macOS mengikuti folder pengguna (termasuk XDG User Dirs di Linux), dan Termux memakai penyimpanan bersama Android.
+
+Sebelum pemindahan, preview menampilkan path tujuan lengkap. Tujuan di luar folder sumber diberi peringatan. `FolderGuard` menolak root dan lokasi sistem serta memeriksa hasil resolusi path. Pemindahan lintas volume memakai salin-verifikasi-hapus bila `rename` tidak bisa digunakan. Undo tidak menghapus folder tujuan; folder pengguna tetap aman.
+
 ## ⚙️ Cara Build
 
 Kebutuhan: compiler yang mendukung **C++17** (g++, Clang, atau MSVC). Tanpa library eksternal.
@@ -81,6 +98,14 @@ git clone <url-repo-kamu>
 cd FileOrganizer
 g++ -std=c++17 src/main.cpp -o organizer
 ./organizer          # Windows: organizer.exe
+```
+
+Build dan jalankan pengujian inti:
+
+```bash
+cmake -S . -B build -DBUILD_CORE_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
 ## 🧩 Arsitektur

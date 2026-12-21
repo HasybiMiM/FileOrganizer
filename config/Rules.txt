@@ -1,8 +1,16 @@
 # Aturan kategori kustom untuk File Organizer
 # Format:  ekstensi = NamaFolder
 # Aturan di sini menimpa aturan bawaan. Baris berawalan # diabaikan.
-# Nama folder tidak boleh mengandung / \ : * ? " < > |
+# Nama folder biasa tidak boleh mengandung / \ : * ? " < > |
+# Tujuan khusus memakai token lintas OS (contoh):
+# jpg = @Pictures
+# png = @Pictures/Hasil Uji
+# pdf = @Documents
+# zip = @Downloads/Arsip
+# mp3 = @Music
+# mp4 = @Videos
 
 heic = Images
 webm = Videos
 m4a  = Audio
+jpg = @Pictures/Hasil Uji

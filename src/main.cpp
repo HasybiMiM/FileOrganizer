@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
+
 #ifdef USE_MYSQL
 #include "../src/Database/Database.hpp"
 #endif
@@ -19,6 +20,7 @@
 #include "../src/Organizer/Organizer.hpp"
 #include "../src/Scanner/Scanner.hpp"
 #include "../src/Undo/Undo.hpp"
+#include "../src/FolderGuard/FolderGuard.hpp"
 
 using namespace std;
 namespace fs = filesystem;
@@ -71,8 +73,6 @@ bool sameOrInside(const string& path, const string& base) {
            path[base.size()] == '/';
 }
 
-// true bila folder adalah root drive, folder sistem (termasuk isinya),
-// atau folder home itu sendiri (subfolder seperti Downloads tetap boleh).
 bool isProtectedFolder(const fs::path& folder) {
     error_code ec;
     fs::path canon = fs::weakly_canonical(folder, ec);
@@ -127,7 +127,7 @@ fs::path askFolder() {
 // Meminta mode organisasi. Mengembalikan false bila pilihan tidak dikenal.
 bool askMode(OrganizeMode& mode) {
     cout << "Mode organisasi:\n"
-         << "  1. Ekstensi (Images, Documents, ...)\n"
+         << "  1. Ekstensi (Images, Documents, atau tujuan khusus @Pictures, dll.)\n"
          << "  2. Tanggal modifikasi (2026-11, ...)\n"
          << "  3. Ukuran (Kecil, Sedang, Besar)\n"
          << "Pilih mode: ";
@@ -157,12 +157,24 @@ bool askRecursive() {
 
 void printPlan(const vector<PlannedMove>& plan, const fs::path& base) {
     cout << "\nRencana pemindahan (" << plan.size() << " file):\n";
+    bool hasExternal = false;
     for (const auto& p : plan) {
+        const fs::path targetDir = p.destinationDirectory.empty() ? base / fs::u8path(p.category) : p.destinationDirectory;
+        const fs::path target = targetDir / fs::u8path(p.file.name);
         error_code ec;
-        const bool conflict = fs::exists(base / p.category / p.file.name, ec);
-        cout << "  " << p.file.name << "  ->  " << p.category << "/";
-        if (conflict) cout << "   (nama bentrok, akan diberi nomor)";
+        const bool conflict = !p.destinationDirectory.empty() && fs::exists(target, ec);
+        cout << "  " << p.file.name << "\n"
+             << "    -> " << (p.destinationError.empty() ? target.string() : "[DITOLAK] " + p.destinationError);
+        if (conflict) cout << " (nama bentrok, akan diberi nomor)";
+        if (p.externalDestination) {
+            hasExternal = true;
+            cout << "\n       [TUJUAN DI LUAR FOLDER YANG DIRAPIKAN]";
+        }
         cout << "\n";
+    }
+    if (hasExternal) {
+        cout << "\nPERINGATAN: Sebagian file akan dipindahkan KELUAR dari folder yang dipilih.\n"
+             << "Periksa seluruh path tujuan di atas sebelum melanjutkan.\n";
     }
 }
 
@@ -242,7 +254,7 @@ void settingsMenu(Classifier& classifier, const ConfigParser& config) {
             string ext, folder;
             cout << "Ekstensi (contoh: heic): ";
             getline(cin, ext);
-            cout << "Folder tujuan (contoh: Images): ";
+            cout << "Folder tujuan (contoh: Images atau @Pictures/Hasil Uji): ";
             getline(cin, folder);
 
             const string error = config.addRule(ext, folder);
@@ -325,9 +337,9 @@ int main() {
                 const bool recursive = askRecursive();
                 const auto plan = buildPlan(base, recursive, classifier, mode);
                 if (plan.empty()) { cout << "Tidak ada file untuk diorganisasi.\n"; break; }
-                cout << "\nFolder: " << base.string() << "\n"
-                     << plan.size() << " file akan dipindahkan.\n";
-                if (!confirm("Lanjutkan?")) {
+                cout << "\nFolder yang dirapikan: " << base.string() << "\n";
+                printPlan(plan, base);
+                if (!confirm("Lanjutkan pemindahan sesuai path di atas?")) {
                     cout << "Dibatalkan, tidak ada file yang dipindah.\n";
                     break;
                 }

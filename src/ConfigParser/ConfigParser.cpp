@@ -1,4 +1,5 @@
 #include "ConfigParser.hpp"
+#include "../FolderGuard/FolderGuard.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -84,7 +85,8 @@ ConfigResult ConfigParser::load(Classifier& classifier) const {
         const string folder = trim(line.substr(eq + 1));
 
         string err = extensionError(ext);
-        if (err.empty() && !isValidFolderName(folder)) err = "name folder tidak valid: '" + folder + "'";
+        if (err.empty() && !isValidFolderName(folder) && !FolderGuard::isSpecialTarget(folder)) err = "nama folder atau token tujuan tidak valid: '" + folder + "'";
+        if (err.empty() && FolderGuard::isSpecialTarget(folder)) { std::string why; if (FolderGuard::resolveToken(folder, &why).empty()) err = why; }
         if (!err.empty()) {
             result.errors.push_back(where + err);
             continue;
@@ -103,7 +105,8 @@ string ConfigParser::addRule(const string& extension, const string& folderIn) co
 
     const string err = extensionError(ext);
     if (!err.empty()) return err;
-    if (!isValidFolderName(folder)) return "nama folder tidak valid: '" + folder + "'";
+    if (!isValidFolderName(folder) && !FolderGuard::isSpecialTarget(folder)) return "nama folder atau token tujuan tidak valid: '" + folder + "'";
+    if (FolderGuard::isSpecialTarget(folder)) { std::string why; if (FolderGuard::resolveToken(folder, &why).empty()) return why; }
 
     error_code ec;
     if (file_.has_parent_path()) fs::create_directories(file_.parent_path(), ec);

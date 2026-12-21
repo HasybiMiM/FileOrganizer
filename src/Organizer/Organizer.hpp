@@ -12,6 +12,9 @@ using namespace std;
 struct PlannedMove {
     FileInfo file;
     string category;
+    filesystem::path destinationDirectory;
+    bool externalDestination = false;
+    string destinationError;
 };
 
 struct OrganizeSummary {

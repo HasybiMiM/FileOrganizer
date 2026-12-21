@@ -99,9 +99,6 @@ void Logger::useDatabase(shared_ptr<Database> db) {
     knownSessions_.clear();
 }
 
-// ---------------------------------------------------------------------
-// Antarmuka publik: pilih MySQL bila tersedia, jika tidak file teks
-// ---------------------------------------------------------------------
 
 void Logger::beginSession(const string& sessionId, const SessionMeta& meta) const {
 #ifdef USE_MYSQL
@@ -168,9 +165,6 @@ bool Logger::removeSession(const string& sessionId) const {
     return removeSessionText(sessionId);
 }
 
-// ---------------------------------------------------------------------
-// Pembersihan riwayat lama
-// ---------------------------------------------------------------------
 
 vector<string> Logger::sessionsToPurge(const vector<vector<string>>& rows,
                                        int effectiveDays, int keepPerOs) {
@@ -209,8 +203,6 @@ PurgeResult Logger::purgeOldSessions(int retentionDays, int keepUndoSessions) co
 #ifdef USE_MYSQL
     if (!db_) return r;
 
-    // Umur sesi dihitung dari aktivitas terakhirnya (dipindah atau di-undo),
-    // supaya entri tambahan dari undo yang gagal sebagian tidak membuatnya cepat terhapus.
     vector<vector<string>> rows;
     const string sql =
         "SELECT s.session_id, s.os_type, "
@@ -247,10 +239,6 @@ PurgeResult Logger::purgeOldSessions(int retentionDays, int keepUndoSessions) co
     return r;
 }
 
-// ---------------------------------------------------------------------
-// File teks
-// ---------------------------------------------------------------------
-
 bool Logger::appendText(const string& sessionId, const MoveRecord& record) const {
     error_code ec;
     if (logFile_.has_parent_path()) {
@@ -284,8 +272,7 @@ vector<logEntry> Logger::readAllText() const {
     return entries;
 }
 
-// Menulis ke file sementara dulu, baru menggantikan log asli, supaya log
-// tidak rusak bila program mati di tengah penulisan.
+
 bool Logger::removeSessionText(const string& sessionId) const {
     const vector<logEntry> all = readAllText();
     const fs::path tmp = fs::path(logFile_.string() + ".tmp");
