@@ -4,3 +4,5 @@ build/
 logs/
 .vscode/
 file/
+uji_organizer/
+config/db.txt

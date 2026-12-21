@@ -23,4 +23,4 @@ struct OrganizeSummary {
 
 vector<PlannedMove> buildPlan(const filesystem::path& base, bool recursive, const Classifier& classifier, OrganizeMode mode);
 
-OrganizeSummary executePlan(const vector<PlannedMove>& plan, const filesystem::path& base, ConflictPolicy policy, const Logger& logger);
+OrganizeSummary executePlan(const vector<PlannedMove>& plan, const filesystem::path& base, ConflictPolicy policy, const Logger& logger, const SessionMeta& meta = SessionMeta());

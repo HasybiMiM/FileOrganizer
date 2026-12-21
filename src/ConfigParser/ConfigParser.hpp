@@ -23,6 +23,8 @@ public:
 
     string addRule(const string& extension, const string& folder) const;
 
+    string removeRule(const string& extension) const;
+
     static string normalizeExtension(const string& extension);
 
     static bool isValidFolderName(const string& name);
